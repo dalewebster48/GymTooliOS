@@ -29,6 +29,13 @@ struct ExerciseDetailView: View {
                 }
             }
 
+            if let progress = viewModel.progress {
+                Section(viewModel.progressSectionTitle) {
+                    ExerciseProgressChart(progress: progress)
+                        .padding(.vertical, 4)
+                }
+            }
+
             if viewModel.hasRecordings {
                 ForEach(viewModel.recordings) { recording in
                     Section(viewModel.sessionTitle(for: recording)) {

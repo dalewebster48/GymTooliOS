@@ -7,6 +7,9 @@ protocol ExerciseDetailViewModelProtocol: AnyObject, Observable {
     var name: String { get }
     var details: String { get }
     var canSave: Bool { get }
+    /// Nil until the exercise has been logged at least once.
+    var progress: ExerciseProgress? { get }
+    var progressSectionTitle: String { get }
     var recordings: [ExerciseRecording] { get }
     var hasRecordings: Bool { get }
     var recordingsSectionTitle: String { get }
@@ -41,10 +44,12 @@ final class ExerciseDetailViewModel: ExerciseDetailViewModelProtocol {
 
     var name = ""
     var details = ""
+    var progress: ExerciseProgress?
     var recordings: [ExerciseRecording] = []
     var errorMessage: String?
     var isConfirmingDelete = false
 
+    let progressSectionTitle = "PROGRESS"
     let recordingsSectionTitle = "RECENT RECORDINGS"
     let noRecordingsMessage = "You haven't logged this exercise yet."
     let deleteButtonTitle = "Delete Exercise"
@@ -155,8 +160,14 @@ final class ExerciseDetailViewModel: ExerciseDetailViewModelProtocol {
     private func loadRecordings() {
         do {
             recordings = try workoutEntryService.fetchRecentRecordings(exerciseId: exerciseId)
+            // The graph covers the whole history, not just the recent sessions
+            // listed under it.
+            progress = ExerciseProgress(
+                recordings: try workoutEntryService.fetchAllRecordings(exerciseId: exerciseId)
+            )
         } catch {
             recordings = []
+            progress = nil
             errorMessage = "Couldn't load your recordings. \(error.localizedDescription)"
         }
     }
