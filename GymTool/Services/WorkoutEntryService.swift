@@ -18,6 +18,8 @@ protocol WorkoutEntryService: AnyObject {
     func linkHealthWorkout(entryId: String, healthWorkout: HealthWorkout) throws
     /// The most recent sessions this exercise was logged in, newest first.
     func fetchRecentRecordings(exerciseId: String) throws -> [ExerciseRecording]
+    /// Every session this exercise was logged in, newest first.
+    func fetchAllRecordings(exerciseId: String) throws -> [ExerciseRecording]
     func deleteEntry(id: String) throws
 
     func addConsumer(_ consumer: any WorkoutEntryServiceConsumer)
@@ -168,6 +170,10 @@ final class WorkoutEntryServiceImpl: WorkoutEntryService {
         // sets, and what's wanted is a number of sessions.
         let recordings = try workoutEntryRepository.fetchRecordings(exerciseId: exerciseId)
         return Array(recordings.prefix(Self.recentRecordingLimit))
+    }
+
+    func fetchAllRecordings(exerciseId: String) throws -> [ExerciseRecording] {
+        try workoutEntryRepository.fetchRecordings(exerciseId: exerciseId)
     }
 
     func deleteEntry(id: String) throws {

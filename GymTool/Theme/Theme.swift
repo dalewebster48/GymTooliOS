@@ -22,6 +22,12 @@ enum Theme {
         })
     }
 
+    /// Text sitting on `primaryAccent`. Dark mode's accent is too light for
+    /// white text to stand out against.
+    static var onPrimaryAccent: Color {
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .black : .white })
+    }
+
     static var background: Color { Color(uiColor: .systemGroupedBackground) }
     static var cardBackground: Color { Color(uiColor: .secondarySystemGroupedBackground) }
     static var fieldBackground: Color { Color(uiColor: .tertiarySystemFill) }

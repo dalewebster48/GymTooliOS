@@ -28,10 +28,21 @@ struct WorkoutDetailView: View {
             Section(viewModel.exercisesSectionTitle) {
                 if viewModel.hasExercises {
                     ForEach(viewModel.exercises) { exercise in
-                        ExerciseRow(
-                            name: exercise.name,
-                            details: viewModel.detailText(for: exercise)
-                        )
+                        VStack(alignment: .leading, spacing: 12) {
+                            ExerciseRow(
+                                name: exercise.name,
+                                details: viewModel.detailText(for: exercise)
+                            )
+
+                            if let progress = viewModel.progress(for: exercise) {
+                                ExerciseProgressChart(progress: progress)
+                            } else {
+                                Text(viewModel.noProgressMessage)
+                                    .font(.body)
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                        }
+                        .padding(.vertical, 4)
                     }
                 } else {
                     Text(viewModel.emptyStateMessage)

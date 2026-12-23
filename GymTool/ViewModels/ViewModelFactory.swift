@@ -25,6 +25,7 @@ final class ViewModelFactory {
         WorkoutDetailViewModel(
             workoutId: workoutId,
             workoutService: services.workoutService,
+            workoutEntryService: services.workoutEntryService,
             navigator: navigator
         )
     }

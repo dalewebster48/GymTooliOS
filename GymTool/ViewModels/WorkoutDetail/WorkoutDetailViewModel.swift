@@ -7,6 +7,7 @@ protocol WorkoutDetailViewModelProtocol: AnyObject, Observable {
     var exercises: [Exercise] { get }
     var exercisesSectionTitle: String { get }
     var emptyStateMessage: String { get }
+    var noProgressMessage: String { get }
     var hasExercises: Bool { get }
     var logButtonTitle: String { get }
     var deleteButtonTitle: String { get }
@@ -17,6 +18,8 @@ protocol WorkoutDetailViewModelProtocol: AnyObject, Observable {
 
     func onAppear()
     func detailText(for exercise: Exercise) -> String
+    /// Nil until the exercise has been logged at least once.
+    func progress(for exercise: Exercise) -> ExerciseProgress?
     func didTapLogWorkout()
     func didTapEdit()
     func didTapDelete()
@@ -29,6 +32,7 @@ protocol WorkoutDetailViewModelProtocol: AnyObject, Observable {
 final class WorkoutDetailViewModel: WorkoutDetailViewModelProtocol {
     @ObservationIgnored private let workoutId: String
     @ObservationIgnored private let workoutService: any WorkoutService
+    @ObservationIgnored private let workoutEntryService: any WorkoutEntryService
     @ObservationIgnored private let navigator: any Navigator
 
     /// Held so Edit and Delete can act on the loaded workout rather than
@@ -37,11 +41,13 @@ final class WorkoutDetailViewModel: WorkoutDetailViewModelProtocol {
 
     var title = ""
     var exercises: [Exercise] = []
+    private var progressByExerciseId: [String: ExerciseProgress] = [:]
     var errorMessage: String?
     var isConfirmingDelete = false
 
     let exercisesSectionTitle = "EXERCISES"
     let emptyStateMessage = "This workout has no exercises yet."
+    let noProgressMessage = "Log this exercise to see your progress."
     let logButtonTitle = "Log Workout"
     let deleteButtonTitle = "Delete Workout"
     let deleteConfirmationTitle = "Delete this workout?"
@@ -54,15 +60,19 @@ final class WorkoutDetailViewModel: WorkoutDetailViewModelProtocol {
     init(
         workoutId: String,
         workoutService: any WorkoutService,
+        workoutEntryService: any WorkoutEntryService,
         navigator: any Navigator
     ) {
         self.workoutId = workoutId
         self.workoutService = workoutService
+        self.workoutEntryService = workoutEntryService
         self.navigator = navigator
 
         // Editing happens in a modal raised from this screen, so the result has
         // to come back through the service rather than a callback.
         workoutService.addConsumer(self)
+        // Logging a session adds dots to the graphs.
+        workoutEntryService.addConsumer(self)
     }
 
     func onAppear() {
@@ -71,6 +81,10 @@ final class WorkoutDetailViewModel: WorkoutDetailViewModelProtocol {
 
     func detailText(for exercise: Exercise) -> String {
         exercise.details
+    }
+
+    func progress(for exercise: Exercise) -> ExerciseProgress? {
+        progressByExerciseId[exercise.id]
     }
 
     func didTapLogWorkout() {
@@ -112,9 +126,32 @@ final class WorkoutDetailViewModel: WorkoutDetailViewModelProtocol {
             self.workout = workout
             title = workout.name
             exercises = workout.exercises
+            loadProgress()
         } catch {
             errorMessage = "Couldn't load this workout. \(error.localizedDescription)"
         }
+    }
+
+    private func loadProgress() {
+        do {
+            var progress: [String: ExerciseProgress] = [:]
+            for exercise in exercises {
+                progress[exercise.id] = ExerciseProgress(
+                    recordings: try workoutEntryService.fetchAllRecordings(exerciseId: exercise.id)
+                )
+            }
+            progressByExerciseId = progress
+        } catch {
+            errorMessage = "Couldn't load your progress. \(error.localizedDescription)"
+        }
+    }
+}
+
+// MARK: - WorkoutEntryServiceConsumer
+
+extension WorkoutDetailViewModel: WorkoutEntryServiceConsumer {
+    nonisolated func entriesDidChange(workoutEntryService: any WorkoutEntryService) {
+        Task { @MainActor in loadProgress() }
     }
 }
 
