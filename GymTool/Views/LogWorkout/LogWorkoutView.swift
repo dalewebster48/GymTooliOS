@@ -66,7 +66,7 @@ struct LogWorkoutView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button("Close") { viewModel.didTapCancel() }
+                Button("Close") { viewModel.didTapClose() }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Submit") { viewModel.didTapSubmit() }
@@ -74,15 +74,21 @@ struct LogWorkoutView: View {
                     .fontWeight(.semibold)
             }
         }
-        .confirmationDialog(
-            viewModel.discardConfirmationTitle,
-            isPresented: .presented(viewModel.isConfirmingDiscard, onDismiss: viewModel.didCancelDiscard),
-            titleVisibility: .visible
-        ) {
-            Button("Discard", role: .destructive) { viewModel.didConfirmDiscard() }
-            Button("Cancel", role: .cancel) { viewModel.didCancelDiscard() }
-        } message: {
-            Text(viewModel.discardConfirmationMessage)
+        .alert(
+            viewModel.pendingExit?.title ?? "",
+            isPresented: .presented(viewModel.pendingExit != nil, onDismiss: viewModel.didCancelExit),
+            presenting: viewModel.pendingExit
+        ) { exit in
+            TextField(
+                viewModel.passcodePlaceholder,
+                text: .action(viewModel.passcode, viewModel.didUpdatePasscode)
+            )
+            .keyboardType(.numberPad)
+            Button(exit.buttonTitle, role: .destructive) { viewModel.didConfirmExit(exit) }
+                .disabled(!viewModel.isPasscodeCorrect)
+            Button("Cancel", role: .cancel) { viewModel.didCancelExit() }
+        } message: { exit in
+            Text(viewModel.exitMessage(for: exit))
         }
         .onAppear { viewModel.onAppear() }
     }

@@ -1,6 +1,36 @@
 import Foundation
 import Observation
 
+/// The ways out of a workout in progress, short of submitting it. Both ask for
+/// the passcode first.
+enum WorkoutExit: Hashable {
+    /// Leaves the screen; the session stays resumable from Insights.
+    case close
+    /// Throws the session away.
+    case discard
+
+    var title: String {
+        switch self {
+        case .close: "Close this workout?"
+        case .discard: "Discard this session?"
+        }
+    }
+
+    var consequence: String {
+        switch self {
+        case .close: "You can resume it from Insights."
+        case .discard: "Everything you've recorded so far will be lost."
+        }
+    }
+
+    var buttonTitle: String {
+        switch self {
+        case .close: "Close"
+        case .discard: "Discard"
+        }
+    }
+}
+
 @MainActor
 protocol LogWorkoutViewModelProtocol: AnyObject, Observable {
     var title: String { get }
@@ -9,9 +39,11 @@ protocol LogWorkoutViewModelProtocol: AnyObject, Observable {
     var errorMessage: String? { get }
     var exercisesSectionTitle: String { get }
     var discardButtonTitle: String { get }
-    var discardConfirmationTitle: String { get }
-    var discardConfirmationMessage: String { get }
-    var isConfirmingDiscard: Bool { get }
+    /// The exit waiting on the passcode, if one has been asked for.
+    var pendingExit: WorkoutExit? { get }
+    var passcode: String { get }
+    var passcodePlaceholder: String { get }
+    var isPasscodeCorrect: Bool { get }
     var notes: String { get }
     var isFinished: Bool { get }
     var notesSectionTitle: String { get }
@@ -28,15 +60,21 @@ protocol LogWorkoutViewModelProtocol: AnyObject, Observable {
     func didUpdateNotes(_ text: String)
     func didUpdateFinished(_ isFinished: Bool)
     func didTapSubmit()
-    func didTapCancel()
+    func didTapClose()
     func didTapDiscard()
-    func didConfirmDiscard()
-    func didCancelDiscard()
+    func exitMessage(for exit: WorkoutExit) -> String
+    func didUpdatePasscode(_ text: String)
+    func didConfirmExit(_ exit: WorkoutExit)
+    func didCancelExit()
 }
 
 @Observable
 @MainActor
 final class LogWorkoutViewModel: LogWorkoutViewModelProtocol {
+    /// Not a secret, and shown in the prompt: it only has to be something a
+    /// phone in a pocket won't type by accident.
+    private static let exitPasscode = "1993"
+
     @ObservationIgnored private let workoutId: String
     @ObservationIgnored private let workoutSessionService: any WorkoutSessionService
     @ObservationIgnored private let navigator: any Navigator
@@ -46,7 +84,8 @@ final class LogWorkoutViewModel: LogWorkoutViewModelProtocol {
         didSet { performedOrders = Self.makePerformedOrders(for: exercises) }
     }
     var errorMessage: String?
-    var isConfirmingDiscard = false
+    var pendingExit: WorkoutExit?
+    var passcode = ""
     var notes = ""
     var isFinished = true
 
@@ -55,14 +94,17 @@ final class LogWorkoutViewModel: LogWorkoutViewModelProtocol {
 
     let exercisesSectionTitle = "EXERCISES"
     let discardButtonTitle = "Discard Session"
-    let discardConfirmationTitle = "Discard this session?"
-    let discardConfirmationMessage = "Everything you've recorded so far will be lost."
+    let passcodePlaceholder = "Passcode"
     let notesSectionTitle = "NOTES"
     let notesPlaceholder = "How did it go?"
     let finishedTitle = "Finished workout"
 
     var canSubmit: Bool {
         exercises.contains { !$0.completedSets.isEmpty }
+    }
+
+    var isPasscodeCorrect: Bool {
+        passcode == Self.exitPasscode
     }
 
     init(
@@ -132,24 +174,40 @@ final class LogWorkoutViewModel: LogWorkoutViewModelProtocol {
         }
     }
 
-    /// Closing keeps the session — it stays resumable from Insights. Discard is
-    /// the deliberate way to throw it away.
-    func didTapCancel() {
-        navigator.dismiss()
+    func didTapClose() {
+        requestExit(.close)
     }
 
     func didTapDiscard() {
-        isConfirmingDiscard = true
+        requestExit(.discard)
     }
 
-    func didCancelDiscard() {
-        isConfirmingDiscard = false
+    func exitMessage(for exit: WorkoutExit) -> String {
+        "\(exit.consequence) Enter \(Self.exitPasscode) to confirm."
     }
 
-    func didConfirmDiscard() {
-        isConfirmingDiscard = false
-        workoutSessionService.discard()
+    func didUpdatePasscode(_ text: String) {
+        passcode = text
+    }
+
+    func didCancelExit() {
+        pendingExit = nil
+    }
+
+    /// Takes the exit rather than reading `pendingExit`, which the alert may
+    /// already have cleared by the time its button's action runs.
+    func didConfirmExit(_ exit: WorkoutExit) {
+        guard isPasscodeCorrect else { return }
+        pendingExit = nil
+        if exit == .discard {
+            workoutSessionService.discard()
+        }
         navigator.dismiss()
+    }
+
+    private func requestExit(_ exit: WorkoutExit) {
+        passcode = ""
+        pendingExit = exit
     }
 
     private func readSession() {
